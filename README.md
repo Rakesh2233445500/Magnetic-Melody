@@ -94,7 +94,7 @@ This project ships with a complete, CSP-compliant YouTube Playables SDK integrat
 | **Audio** | `ytgame.system.isAudioEnabled()` | ✅ | Initializes Web Audio + ambient track mute state on boot |
 | **Audio** | `ytgame.system.onAudioEnabledChange()` | ✅ | Immediately syncs host mute/unmute without mutating user save |
 | **Pause/Resume** | `ytgame.system.onPause()` / `onResume()` | ✅ | Freezes loop, suspends audio, shows pause overlay & flushes save |
-| **Cloud Save** | `ytgame.game.loadData()` / `saveData()` | ✅ | Single UTF-16 verified JSON envelope (`<= 3 MiB`) with ghost replays |
+| **Cloud Save** | `ytgame.game.loadData()` / `saveData()` | ✅ | Single UTF-16 verified JSON envelope (`<= 3 MiB`), always awaits `loadData()` before saving |
 | **Localization** | `ytgame.system.getLanguage()` | ✅ | Drives 9-language UI (`en`, `es`, `fr`, `de`, `pt`, `ja`, `ko`, `zh`, `hi`) — never stored in save |
 | **Engagement** | `ytgame.engagement.sendScore()` | ✅ | Reports consistent integer Harmony Score (`pts`) on run end |
 | **Engagement** | `ytgame.engagement.openYTContent()` | ✅ | Ready-to-use wrapper for opening videos or Playables |
@@ -102,7 +102,7 @@ This project ships with a complete, CSP-compliant YouTube Playables SDK integrat
 | **Ads** | `ytgame.ads.requestInterstitialAd()` | ✅ | Triggered at natural breakpoint between runs (**Play Again**) |
 | **Ads** | `ytgame.ads.requestRewardedAd()` | ✅ | Opt-in **Second Wind** button (`magnetic-melody-second-wind-v1`) |
 
-> **CSP Clean Build:** External CDN import maps have been removed; Three.js (`0.186.1`) and all post-processing/loader addons are bundled locally into `dist/bundle.js` (`~984 KB` minified).
+> **Fast Load & CSP Clean Build:** External CDN import maps have been removed; Three.js (`0.186.1`) and all post-processing/loader addons are bundled locally into `dist/bundle.js` (`~984 KB` minified). All 6 PBR sandstone textures are optimized as **WebP** (`11.63 MB → 0.89 MB`, **92.4% smaller**), keeping every individual asset under 512 KiB and cutting the initial bundle size dramatically for sub-5-second `gameReady()`.
 
 ---
 

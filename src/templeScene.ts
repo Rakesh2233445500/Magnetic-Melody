@@ -285,18 +285,21 @@ export async function buildTempleEnvironment(
   const loadTex = (url: string, isSRGB: boolean, repeatX: number, repeatY: number): THREE.Texture =>
     configureTex(texLoader.load(url), isSRGB, repeatX, repeatY);
 
-  const wallMap = loadTex('assets/textures/temple_stone_wall.png', true, 7, 4.5);
-  const wallNormal = loadTex('assets/textures/temple_stone_wall_normal.png', false, 7, 4.5);
-  const wallRough = loadTex('assets/textures/temple_stone_wall_roughness.png', false, 7, 4.5);
+  const wallMap = loadTex('assets/textures/temple_stone_wall.webp', true, 7, 4.5);
+  const wallNormal = loadTex('assets/textures/temple_stone_wall_normal.webp', false, 7, 4.5);
+  const wallRough = loadTex('assets/textures/temple_stone_wall_roughness.webp', false, 7, 4.5);
 
   // Dedicated high-density, square-proportioned pillar stone maps (prevents 12:1 vertical UV stretch!)
-  const pillarMap = loadTex('assets/textures/temple_stone_wall.png', true, 1.5, 11);
-  const pillarNormal = loadTex('assets/textures/temple_stone_wall_normal.png', false, 1.5, 11);
-  const pillarRough = loadTex('assets/textures/temple_stone_wall_roughness.png', false, 1.5, 11);
+  const pillarMap = configureTex(wallMap.clone(), true, 1.5, 11);
+  pillarMap.needsUpdate = true;
+  const pillarNormal = configureTex(wallNormal.clone(), false, 1.5, 11);
+  pillarNormal.needsUpdate = true;
+  const pillarRough = configureTex(wallRough.clone(), false, 1.5, 11);
+  pillarRough.needsUpdate = true;
 
-  const floorMap = loadTex('assets/textures/temple_floor.png', true, 3.5, 3.5);
-  const floorNormal = loadTex('assets/textures/temple_floor_normal.png', false, 3.5, 3.5);
-  const floorRough = loadTex('assets/textures/temple_floor_roughness.png', false, 3.5, 3.5);
+  const floorMap = loadTex('assets/textures/temple_floor.webp', true, 3.5, 3.5);
+  const floorNormal = loadTex('assets/textures/temple_floor_normal.webp', false, 3.5, 3.5);
+  const floorRough = loadTex('assets/textures/temple_floor_roughness.webp', false, 3.5, 3.5);
 
   // 3. Vertical Temple Shaft Walls (cylindrical masonry chamber with crisp carved stone relief)
   const shaftRadius = 11.2;

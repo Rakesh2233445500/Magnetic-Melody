@@ -24,6 +24,7 @@ interface CloudSaveEnvelope {
 
 let cachedSave: SaveData | null = null;
 let cachedPackedGhosts: Record<string, CompactGhostPayload> = {};
+let cloudLoadCompleted = false;
 let cloudLoadPromise: Promise<{ save: SaveData; ghosts: Record<string, DailyGhostRecording> }> | null = null;
 
 const DEFAULT_SAVE: SaveData = {
@@ -228,58 +229,62 @@ async function loadCloudBundle(): Promise<{ save: SaveData; ghosts: Record<strin
   if (cloudLoadPromise) return cloudLoadPromise;
 
   cloudLoadPromise = (async () => {
-    // 1. Primary path: YouTube Playables cloud save (single UTF-16 string, <= 3 MiB)
-    const ytRaw = await ytPlayables.loadData();
-    if (ytRaw) {
-      try {
-        const parsed = JSON.parse(ytRaw) as Partial<CloudSaveEnvelope> & Record<string, unknown>;
-        if (parsed && typeof parsed === 'object' && parsed.save && typeof parsed.save === 'object') {
-          const save = sanitizeSave(parsed.save);
-          const ghosts = sanitizeGhostMap(parsed.ghosts ?? {});
+    try {
+      // 1. Primary path: YouTube Playables cloud save (single UTF-16 string, <= 3 MiB)
+      const ytRaw = await ytPlayables.loadData();
+      if (ytRaw) {
+        try {
+          const parsed = JSON.parse(ytRaw) as Partial<CloudSaveEnvelope> & Record<string, unknown>;
+          if (parsed && typeof parsed === 'object' && parsed.save && typeof parsed.save === 'object') {
+            const save = sanitizeSave(parsed.save);
+            const ghosts = sanitizeGhostMap(parsed.ghosts ?? {});
+            cachedSave = save;
+            cachedPackedGhosts = packGhostMap(ghosts);
+            return { save, ghosts };
+          }
+          // Legacy flat SaveData payload fallback
+          const save = sanitizeSave(parsed);
           cachedSave = save;
-          cachedPackedGhosts = packGhostMap(ghosts);
-          return { save, ghosts };
+          cachedPackedGhosts = {};
+          return { save, ghosts: {} };
+        } catch {
+          ytPlayables.logWarning();
         }
-        // Legacy flat SaveData payload fallback
-        const save = sanitizeSave(parsed);
-        cachedSave = save;
-        cachedPackedGhosts = {};
-        return { save, ghosts: {} };
-      } catch {
-        ytPlayables.logWarning();
       }
-    }
 
-    // 2. Fallback path: localStorage / host storage when running outside Playables
-    let save: SaveData | null = null;
-    let ghosts: Record<string, DailyGhostRecording> = {};
-    const storage = window.pillowfort?.storage;
-    if (!ytPlayables.isInPlayablesEnv() && storage) {
-      try {
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 800));
-        const raw = await Promise.race([storage.get(STORAGE_KEY, null), timeout]);
-        if (raw) {
-          save = sanitizeSave(raw);
+      // 2. Fallback path: localStorage / host storage when running outside Playables
+      let save: SaveData | null = null;
+      let ghosts: Record<string, DailyGhostRecording> = {};
+      const storage = window.pillowfort?.storage;
+      if (!ytPlayables.isInPlayablesEnv() && storage) {
+        try {
+          const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 800));
+          const raw = await Promise.race([storage.get(STORAGE_KEY, null), timeout]);
+          if (raw) {
+            save = sanitizeSave(raw);
+          }
+          const ghostRaw = await Promise.race([storage.get(GHOST_STORAGE_KEY, null), timeout]);
+          if (ghostRaw) {
+            ghosts = sanitizeGhostMap(ghostRaw);
+          }
+        } catch {
+          // Fallback below
         }
-        const ghostRaw = await Promise.race([storage.get(GHOST_STORAGE_KEY, null), timeout]);
-        if (ghostRaw) {
-          ghosts = sanitizeGhostMap(ghostRaw);
-        }
-      } catch {
-        // Fallback below
       }
-    }
 
-    if (!save) {
-      save = sanitizeSave(readLocalFallback<unknown>(STORAGE_KEY, null));
-    }
-    if (Object.keys(ghosts).length === 0) {
-      ghosts = sanitizeGhostMap(readLocalFallback<unknown>(GHOST_STORAGE_KEY, null));
-    }
+      if (!save) {
+        save = sanitizeSave(readLocalFallback<unknown>(STORAGE_KEY, null));
+      }
+      if (Object.keys(ghosts).length === 0) {
+        ghosts = sanitizeGhostMap(readLocalFallback<unknown>(GHOST_STORAGE_KEY, null));
+      }
 
-    cachedSave = save;
-    cachedPackedGhosts = packGhostMap(ghosts);
-    return { save, ghosts };
+      cachedSave = save;
+      cachedPackedGhosts = packGhostMap(ghosts);
+      return { save, ghosts };
+    } finally {
+      cloudLoadCompleted = true;
+    }
   })();
 
   return cloudLoadPromise;
@@ -293,6 +298,13 @@ export async function loadSaveData(): Promise<SaveData> {
 export async function persistSaveData(data: SaveData): Promise<void> {
   const clean = sanitizeSave(data);
   cachedSave = clean;
+
+  // Certification requirement: always await loadData() before issuing saveData()
+  if (!cloudLoadCompleted) {
+    await loadCloudBundle();
+    // Re-apply caller's latest state so user changes made during boot are preserved
+    cachedSave = clean;
+  }
 
   // Save to YouTube Playables cloud save if available
   const savedToYt = await ytPlayables.saveData(buildCloudEnvelopeJson());
@@ -320,6 +332,9 @@ export async function persistSaveData(data: SaveData): Promise<void> {
  * Flushes the latest known save state immediately (called from ytgame.system.onPause).
  */
 export async function flushCloudSave(data?: SaveData): Promise<void> {
+  if (!cloudLoadCompleted) {
+    await loadCloudBundle();
+  }
   if (data) {
     cachedSave = sanitizeSave(data);
   }
@@ -598,6 +613,11 @@ export async function saveDailyGhostRecording(
     packed[k] = packGhostRecording(merged[k]);
   }
   cachedPackedGhosts = packed;
+
+  if (!cloudLoadCompleted) {
+    await loadCloudBundle();
+    cachedPackedGhosts = packed;
+  }
 
   const savedToYt = await ytPlayables.saveData(buildCloudEnvelopeJson());
   if (!ytPlayables.isInPlayablesEnv() || !savedToYt) {
